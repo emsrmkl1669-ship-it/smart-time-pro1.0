@@ -2,14 +2,25 @@ import React, {useState} from 'react';
 import {
   browserLocalPersistence,
   browserSessionPersistence,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   setPersistence,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  updateProfile,
 } from 'firebase/auth';
 import {
   Camera,
   CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
   MapPin,
   ShieldCheck,
+  User,
   WifiOff,
 } from 'lucide-react';
 import {
@@ -17,6 +28,7 @@ import {
   APP_NAME,
   OFFICIAL_GEOFENCES,
   ORGANIZATION_NAME,
+  SUPER_ADMIN_EMAIL,
 } from '../constants/foundationData';
 import {auth, googleProvider} from '../firebase';
 import {PWAInstallButton} from './PWAInstallButton';
@@ -25,14 +37,133 @@ interface LoginViewProps {
   onError?: (msg: string) => void;
 }
 
+type AuthMode = 'login' | 'register' | 'reset';
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as {code?: unknown}).code || '')
+      : '';
+
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'ยังไม่ได้เปิดใช้งานระบบ Username/Password (Email/Password) ใน Firebase Console กรุณาเปิดใช้งานในเมนู Authentication > Sign-in method หรือกดเข้าสู่ระบบด้วย Google';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'ชื่อผู้ใช้/อีเมล หรือรหัสผ่านไม่ถูกต้อง (หากบัญชี Google ยังไม่เคยตั้งรหัสผ่าน กด "ตั้งรหัสผ่าน / ลืมรหัสผ่าน" ด้านล่างได้)';
+    case 'auth/invalid-email':
+      return 'รูปแบบอีเมลไม่ถูกต้อง กรุณากรอกอีเมลที่ผูกกับบัญชี (หรือใช้ชื่อผู้ใช้ admin สำหรับผู้ดูแลระบบหลัก)';
+    case 'auth/email-already-in-use':
+      return 'อีเมลนี้มีบัญชีอยู่ในระบบแล้ว กรุณากลับไปเข้าสู่ระบบ หรือกด "ลืมรหัสผ่าน" เพื่อตั้งรหัสผ่านใหม่';
+    case 'auth/weak-password':
+      return 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร';
+    case 'auth/too-many-requests':
+      return 'มีการลองเข้าสู่ระบบหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่อีกครั้ง';
+    case 'auth/network-request-failed':
+      return 'ไม่สามารถเชื่อมต่อเครือข่ายได้ กรุณาตรวจสอบอินเทอร์เน็ตของคุณ';
+    case 'auth/popup-closed-by-user':
+      return 'ยกเลิกการเข้าสู่ระบบด้วย Google';
+    default:
+      return err instanceof Error
+        ? err.message
+        : 'ไม่สามารถเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง';
+  }
+}
+
 export const LoginView: React.FC<LoginViewProps> = ({onError}) => {
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [identifier, setIdentifier] = useState('');
+  const [fullname, setFullname] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  const resolveLoginEmail = (rawInput: string): string | null => {
+    const trimmed = rawInput.trim().toLowerCase();
+    if (!trimmed) return null;
+    if (trimmed === 'admin') {
+      return SUPER_ADMIN_EMAIL.toLowerCase();
+    }
+    if (trimmed.includes('@')) {
+      return trimmed;
+    }
+    return null;
+  };
+
+  const handleCredentialsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setInfoMsg('');
+
+    const resolvedEmail = resolveLoginEmail(identifier);
+    if (!resolvedEmail) {
+      const msg =
+        'กรุณากรอกอีเมลที่ผูกกับบัญชี (เช่น name@gmail.com) หรือกรอก "admin" สำหรับผู้ดูแลระบบหลัก';
+      setErrorMsg(msg);
+      onError?.(msg);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await setPersistence(
+        auth,
+        rememberMe ? browserLocalPersistence : browserSessionPersistence
+      );
+
+      if (authMode === 'login') {
+        if (!password) {
+          setErrorMsg('กรุณากรอกรหัสผ่าน');
+          return;
+        }
+        await signInWithEmailAndPassword(auth, resolvedEmail, password);
+      } else if (authMode === 'register') {
+        if (!fullname.trim()) {
+          setErrorMsg('กรุณากรอกชื่อ-นามสกุล');
+          return;
+        }
+        if (password.length < 6) {
+          setErrorMsg('รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg('รหัสผ่านและการยืนยันรหัสผ่านไม่ตรงกัน');
+          return;
+        }
+        const cred = await createUserWithEmailAndPassword(
+          auth,
+          resolvedEmail,
+          password
+        );
+        await updateProfile(cred.user, {displayName: fullname.trim().slice(0, 120)});
+        await sendEmailVerification(cred.user);
+        setInfoMsg(
+          `สร้างบัญชีและส่งลิงก์ยืนยันไปยัง ${resolvedEmail} แล้ว กรุณายืนยันอีเมลก่อนเข้าใช้งาน`
+        );
+      } else {
+        await sendPasswordResetEmail(auth, resolvedEmail);
+        setInfoMsg(
+          `ส่งลิงก์ตั้ง/รีเซ็ตรหัสผ่านไปยัง ${resolvedEmail} เรียบร้อยแล้ว กรุณาตรวจสอบกล่องจดหมายของคุณ`
+        );
+      }
+    } catch (err) {
+      const msg = mapFirebaseAuthError(err);
+      setErrorMsg(msg);
+      onError?.(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
     setErrorMsg('');
+    setInfoMsg('');
     try {
       await setPersistence(
         auth,
@@ -40,15 +171,18 @@ export const LoginView: React.FC<LoginViewProps> = ({onError}) => {
       );
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองใหม่อีกครั้ง';
+      const msg = mapFirebaseAuthError(err);
       setErrorMsg(msg);
       onError?.(msg);
     } finally {
       setLoading(false);
     }
+  };
+
+  const switchMode = (next: AuthMode) => {
+    setAuthMode(next);
+    setErrorMsg('');
+    setInfoMsg('');
   };
 
   return (
@@ -156,8 +290,8 @@ export const LoginView: React.FC<LoginViewProps> = ({onError}) => {
 
           {/* Right Sign-In Card */}
           <div className="lg:col-span-5 flex items-center">
-            <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-              <div className="flex items-center gap-4 pb-6 border-b border-slate-100">
+            <div className="w-full rounded-2xl border border-slate-200 bg-white p-7 sm:p-8 shadow-sm">
+              <div className="flex items-center gap-4 pb-5 border-b border-slate-100">
                 <img
                   src={APP_LOGO_PATH}
                   alt="Smart-Time Pro Logo"
@@ -169,12 +303,142 @@ export const LoginView: React.FC<LoginViewProps> = ({onError}) => {
                 </div>
               </div>
 
-              <div className="mt-6 space-y-5">
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  ยืนยันตัวตนอย่างปลอดภัยด้วยบัญชี Google เพื่อเข้าใช้งานตามสิทธิ์ของคุณ (รองรับการจำสถานะการเข้าสู่ระบบอัตโนมัติ)
-                </p>
+              {/* Mode Switcher */}
+              <div className="mt-5 grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className={`rounded-lg py-2 transition-colors min-h-[36px] ${
+                    authMode === 'login'
+                      ? 'bg-white text-[#0F4C81] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  เข้าสู่ระบบ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className={`rounded-lg py-2 transition-colors min-h-[36px] ${
+                    authMode === 'register'
+                      ? 'bg-white text-[#0F4C81] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  ลงทะเบียน
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('reset')}
+                  className={`rounded-lg py-2 transition-colors min-h-[36px] ${
+                    authMode === 'reset'
+                      ? 'bg-white text-[#0F4C81] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  ตั้งรหัสผ่าน
+                </button>
+              </div>
 
-                <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none min-h-[40px]">
+              <form onSubmit={handleCredentialsSubmit} className="mt-5 space-y-4">
+                {authMode === 'register' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ชื่อ-นามสกุล
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={fullname}
+                        onChange={(e) => setFullname(e.target.value)}
+                        placeholder="เช่น นายสมชาย ใจดี"
+                        className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none min-h-[44px]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {authMode === 'login'
+                      ? 'ชื่อผู้ใช้ (admin) หรือ อีเมล'
+                      : 'อีเมลที่ผูกกับบัญชี'}
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      autoComplete="username"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder={
+                        authMode === 'login'
+                          ? 'admin หรือ name@gmail.com'
+                          : 'name@gmail.com'
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none min-h-[44px]"
+                    />
+                  </div>
+                </div>
+
+                {authMode !== 'reset' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      รหัสผ่าน (Password)
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete={
+                          authMode === 'login' ? 'current-password' : 'new-password'
+                        }
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="กรอกรหัสผ่านอย่างน้อย 6 ตัวอักษร"
+                        className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-11 py-2.5 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none min-h-[44px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {authMode === 'register' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      ยืนยันรหัสผ่าน
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="new-password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="กรอกรหัสผ่านอีกครั้ง"
+                        className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 py-2.5 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none min-h-[44px]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <label className="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 cursor-pointer select-none min-h-[36px]">
                   <input
                     type="checkbox"
                     checked={rememberMe}
@@ -185,35 +449,64 @@ export const LoginView: React.FC<LoginViewProps> = ({onError}) => {
                 </label>
 
                 {errorMsg && (
-                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 leading-relaxed">
                     {errorMsg}
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={handleGoogleSignIn}
-                  className="w-full inline-flex items-center justify-center gap-3 rounded-xl bg-[#0F4C81] px-5 py-3.5 text-sm font-semibold text-white hover:bg-[#0C3E6B] disabled:opacity-60 transition-colors min-h-[48px]"
-                >
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#FFFFFF"
-                      d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-                    />
-                  </svg>
-                  <span>{loading ? 'กำลังยืนยันตัวตน...' : 'เข้าสู่ระบบด้วย Google'}</span>
-                </button>
-
-                <div className="pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-2 text-slate-700 font-medium">
-                    <CheckCircle2 className="w-4 h-4 text-[#00C853] shrink-0" />
-                    <span>ผู้ดูแลระบบหลัก (Super Admin): นายกริชพิพัฒน์ สลับทอง</span>
+                {infoMsg && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 leading-relaxed">
+                    {infoMsg}
                   </div>
-                  <p>
-                    ผู้ดูแลระบบสามารถสลับมุมมองทดสอบสิทธิ์ Employee / Volunteer และจัดการรายชื่อบุคลากรทั้ง 57 คนได้ทันทีหลังเข้าสู่ระบบ
-                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C81] px-5 py-3 text-sm font-semibold text-white hover:bg-[#0C3E6B] disabled:opacity-60 transition-colors min-h-[46px]"
+                >
+                  <span>
+                    {loading
+                      ? 'กำลังดำเนินการ...'
+                      : authMode === 'login'
+                        ? 'เข้าสู่ระบบด้วยรหัสผ่าน'
+                        : authMode === 'register'
+                          ? 'สร้างบัญชีและส่งอีเมลยืนยัน'
+                          : 'ส่งลิงก์ตั้ง/รีเซ็ตรหัสผ่าน'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Divider */}
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs font-medium text-slate-400">หรือ</span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleGoogleSignIn}
+                className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 transition-colors min-h-[46px]"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                  />
+                </svg>
+                <span>เข้าสู่ระบบด้วย Google</span>
+              </button>
+
+              <div className="mt-5 pt-4 border-t border-slate-100 space-y-1.5 text-xs text-slate-500">
+                <div className="flex items-center gap-2 text-slate-700 font-medium">
+                  <CheckCircle2 className="w-4 h-4 text-[#00C853] shrink-0" />
+                  <span>ผู้ดูแลระบบหลัก (Super Admin): นายกริชพิพัฒน์ สลับทอง</span>
                 </div>
+                <p>
+                  หากต้องการเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านสำหรับบัญชี Google ที่มีอยู่ สามารถกดแท็บ &ldquo;ตั้งรหัสผ่าน&rdquo; เพื่อรับลิงก์ตั้งรหัสผ่านได้ทันที
+                </p>
               </div>
             </div>
           </div>

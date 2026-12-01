@@ -1,5 +1,10 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {onAuthStateChanged, signOut} from 'firebase/auth';
+import {
+  User as FirebaseUser,
+  onAuthStateChanged,
+  sendEmailVerification,
+  signOut,
+} from 'firebase/auth';
 import {
   Archive,
   Camera,
@@ -7,7 +12,9 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
+  MailCheck,
   Map as MapIcon,
+  RefreshCw,
   User as UserIcon,
   Users,
   WifiOff,
@@ -79,6 +86,8 @@ function AppShell() {
   const isOnline = useOnlineStatus();
 
   const [authReady, setAuthReady] = useState(false);
+  const [unverifiedUser, setUnverifiedUser] = useState<FirebaseUser | null>(null);
+  const [verifyNotice, setVerifyNotice] = useState('');
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [previewRole, setPreviewRole] = useState<UserRole | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>('checkin');
@@ -163,41 +172,56 @@ function AppShell() {
     }
   }, [isOnline, currentUser, syncOfflineQueues]);
 
+  const hydrateAuthenticatedUser = useCallback(async (fbUser: FirebaseUser) => {
+    if (!fbUser.email) return;
+    const account = await ensureUserAccount({
+      uid: fbUser.uid,
+      email: fbUser.email,
+      displayName: fbUser.displayName,
+    });
+    setCurrentUser(account);
+    setPreviewRole(null);
+
+    const isAdminAccount =
+      account.role === 'super_admin' ||
+      account.role === 'admin' ||
+      fbUser.email.toLowerCase() === SUPER_ADMIN_EMAIL;
+
+    setActiveTab(isAdminAccount ? 'dashboard' : 'checkin');
+
+    if (isAdminAccount) {
+      seedInitialFoundationData(account.uid, account.fullname).catch(() => {});
+    }
+  }, []);
+
   // Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser || !fbUser.email) {
+        setUnverifiedUser(null);
         setCurrentUser(null);
         setPreviewRole(null);
         setAuthReady(true);
         return;
       }
 
-      try {
-        const account = await ensureUserAccount({
-          uid: fbUser.uid,
-          email: fbUser.email,
-          displayName: fbUser.displayName,
-        });
-        setCurrentUser(account);
+      if (!fbUser.emailVerified) {
+        setUnverifiedUser(fbUser);
+        setCurrentUser(null);
         setPreviewRole(null);
+        setAuthReady(true);
+        return;
+      }
 
-        const isAdminAccount =
-          account.role === 'super_admin' ||
-          account.role === 'admin' ||
-          fbUser.email.toLowerCase() === SUPER_ADMIN_EMAIL;
-
-        setActiveTab(isAdminAccount ? 'dashboard' : 'checkin');
-
-        if (isAdminAccount) {
-          seedInitialFoundationData(account.uid, account.fullname).catch(() => {});
-        }
+      setUnverifiedUser(null);
+      try {
+        await hydrateAuthenticatedUser(fbUser);
       } finally {
         setAuthReady(true);
       }
     });
     return () => unsub();
-  }, []);
+  }, [hydrateAuthenticatedUser]);
 
   const actualIsSuperAdmin =
     !!currentUser &&
@@ -288,6 +312,73 @@ function AppShell() {
           <p className="text-sm font-semibold text-slate-700">
             กำลังโหลดระบบ Smart-Time Pro...
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (unverifiedUser) {
+    return (
+      <div className="min-h-screen bg-[#F6F8FB] flex items-center justify-center p-6">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 rounded-xl bg-blue-50 text-[#0F4C81] flex items-center justify-center shrink-0">
+              <MailCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">กรุณายืนยันอีเมลของคุณ</h2>
+              <p className="text-xs text-slate-500 font-mono">{unverifiedUser.email}</p>
+            </div>
+          </div>
+
+          <p className="text-sm text-slate-600 leading-relaxed">
+            ระบบได้ส่งลิงก์ยืนยันไปยังอีเมลของคุณแล้ว กรุณากดยืนยันในกล่องจดหมายก่อนเข้าใช้งานฐานข้อมูล (เพื่อความปลอดภัยของข้อมูลมูลนิธิ)
+          </p>
+
+          {verifyNotice && (
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-900">
+              {verifyNotice}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={async () => {
+                setVerifyNotice('');
+                await unverifiedUser.reload();
+                if (auth.currentUser?.emailVerified) {
+                  setUnverifiedUser(null);
+                  await hydrateAuthenticatedUser(auth.currentUser);
+                } else {
+                  setVerifyNotice('ยังไม่พบการยืนยันอีเมล กรุณาตรวจสอบลิงก์ในอีเมลอีกครั้ง');
+                }
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C81] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0C3E6B] min-h-[44px]"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>ยืนยันอีเมลเรียบร้อยแล้ว / รีเฟรช</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                await sendEmailVerification(unverifiedUser);
+                setVerifyNotice(`ส่งอีเมลยืนยันไปที่ ${unverifiedUser.email} อีกครั้งแล้ว`);
+              }}
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 min-h-[44px]"
+            >
+              ส่งอีเมลยืนยันอีกครั้ง
+            </button>
+
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              className="w-full rounded-xl px-4 py-2 text-xs font-medium text-slate-500 hover:text-slate-800 min-h-[38px]"
+            >
+              กลับไปหน้าเข้าสู่ระบบ
+            </button>
+          </div>
         </div>
       </div>
     );
