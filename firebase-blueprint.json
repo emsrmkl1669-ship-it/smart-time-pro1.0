@@ -1,0 +1,494 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user account and RBAC role mapping for Smart-Time Pro.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "fullname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "employee", "volunteer"]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "personnelId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "fullname", "username", "role", "department", "createdAt", "updatedAt"]
+    },
+    "PersonnelRecord": {
+      "title": "PersonnelRecord",
+      "description": "Staff and volunteer directory record containing contact details and role assignment.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "fullname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "employee", "volunteer"]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "linkedEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "fullname", "username", "role", "department", "status", "createdAt", "updatedAt"]
+    },
+    "PublicDirectoryItem": {
+      "title": "PublicDirectoryItem",
+      "description": "Non-PII directory record used for personnel selection and public roster lookup.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "fullname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "employee", "volunteer"]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "fullname", "role", "department", "status", "updatedAt"]
+    },
+    "GeofencePoint": {
+      "title": "GeofencePoint",
+      "description": "Official GPS check-in checkpoint with allowed radius in meters.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "radiusMeters": {
+          "type": "number"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "name", "latitude", "longitude", "radiusMeters", "isActive", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Face-verified and GPS-geofenced attendance log with watermarked photo.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "personnelId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "fullname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "admin", "employee", "volunteer"]
+        },
+        "type": {
+          "type": "string",
+          "enum": ["checkin", "checkout"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 220000
+        },
+        "locationCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "locationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "accuracy": {
+          "type": "number"
+        },
+        "distanceMeters": {
+          "type": "number"
+        },
+        "deviceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "faceConfidence": {
+          "type": "number"
+        },
+        "clientTimestamp": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["on_time", "late", "checkout", "out_of_range"]
+        },
+        "syncedFromOffline": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "fullname",
+        "department",
+        "role",
+        "type",
+        "photoUrl",
+        "locationCode",
+        "locationName",
+        "latitude",
+        "longitude",
+        "accuracy",
+        "distanceMeters",
+        "deviceName",
+        "faceConfidence",
+        "clientTimestamp",
+        "status",
+        "syncedFromOffline",
+        "createdAt"
+      ]
+    },
+    "VolunteerActivity": {
+      "title": "VolunteerActivity",
+      "description": "Rescue and volunteer mission report with photo evidence.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "locationCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 220000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "fullname", "title", "detail", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and operational audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tableName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "actorName", "action", "tableName", "createdAt"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Versioned cloud backup metadata and JSON snapshot for Super Admin restore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "versionTag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "cadence": {
+          "type": "string",
+          "enum": ["realtime", "daily", "weekly", "monthly", "manual"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "recordCount": {
+          "type": "number"
+        },
+        "snapshotData": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "createdBy", "creatorName", "versionTag", "cadence", "recordCount", "snapshotData", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User authentication profiles and role assignments (PII-isolated to owner and admins)."
+    },
+    "/personnel/{personnelId}": {
+      "schema": { "$ref": "#/entities/PersonnelRecord" },
+      "description": "Full personnel and volunteer records including phone and email (Admin and linked owner only)."
+    },
+    "/directory_public/{personnelId}": {
+      "schema": { "$ref": "#/entities/PublicDirectoryItem" },
+      "description": "Non-PII staff roster for authenticated personnel lookup."
+    },
+    "/geofences/{geofenceId}": {
+      "schema": { "$ref": "#/entities/GeofencePoint" },
+      "description": "Official 200m GPS geofence checkpoints."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Time attendance logs with watermarked camera photo, GPS, and device metadata."
+    },
+    "/volunteer_activities/{activityId}": {
+      "schema": { "$ref": "#/entities/VolunteerActivity" },
+      "description": "Volunteer mission reports and photo evidence."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system audit log."
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Super Admin cloud backup and restore snapshots."
+    }
+  }
+}

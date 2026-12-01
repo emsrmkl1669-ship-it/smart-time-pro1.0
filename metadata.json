@@ -1,0 +1,6 @@
+{
+  "name": "Smart-Time Pro — มูลนิธิร่วมกุศลสมุทรปราการ",
+  "description": "ระบบลงเวลาอัจฉริยะด้วยใบหน้าและพิกัด GPS พร้อมโหมด Offline Sync แผนที่ Live Map และการจัดการอาสาสมัคร มูลนิธิร่วมกุศลสมุทรปราการ",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

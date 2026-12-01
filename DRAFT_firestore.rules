@@ -1,0 +1,369 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isSignedIn() && request.auth.token.email == 'emsrmkl1669@gmail.com';
+    }
+
+    function hasUserDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin() || (isSignedIn() && hasUserDoc() && getUserRole() == 'super_admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (isSignedIn() && hasUserDoc() && getUserRole() in ['admin', 'super_admin']);
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullname', 'username', 'role', 'department', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'fullname', 'username', 'role', 'department', 'phone', 'personnelId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.fullname is string && data.fullname.size() >= 1 && data.fullname.size() <= 120
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.role in ['super_admin', 'admin', 'employee', 'volunteer']
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 120
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('personnelId' in data) || (data.personnelId is string && data.personnelId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPersonnelRecord(data) {
+      return data.keys().hasAll(['id', 'fullname', 'username', 'role', 'department', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'fullname', 'username', 'role', 'department', 'phone', 'linkedUid', 'linkedEmail', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && (!('code' in data) || (data.code is string && data.code.size() <= 32))
+        && data.fullname is string && data.fullname.size() >= 1 && data.fullname.size() <= 120
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.role in ['super_admin', 'admin', 'employee', 'volunteer']
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 140
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128))
+        && (!('linkedEmail' in data) || (data.linkedEmail is string && data.linkedEmail.size() <= 160))
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryPublic(data) {
+      return data.keys().hasAll(['id', 'fullname', 'role', 'department', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'fullname', 'role', 'department', 'status', 'updatedAt'])
+        && isValidId(data.id)
+        && (!('code' in data) || (data.code is string && data.code.size() <= 32))
+        && data.fullname is string && data.fullname.size() >= 1 && data.fullname.size() <= 120
+        && data.role in ['super_admin', 'admin', 'employee', 'volunteer']
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 140
+        && data.status in ['active', 'inactive']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGeofencePoint(data) {
+      return data.keys().hasAll(['code', 'name', 'latitude', 'longitude', 'radiusMeters', 'isActive', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'latitude', 'longitude', 'radiusMeters', 'isActive', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 64 && data.code.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.radiusMeters is number && data.radiusMeters >= 10 && data.radiusMeters <= 10000
+        && data.isActive is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'fullname', 'department', 'role', 'type',
+          'photoUrl', 'locationCode', 'locationName', 'latitude', 'longitude',
+          'accuracy', 'distanceMeters', 'deviceName', 'faceConfidence',
+          'clientTimestamp', 'status', 'syncedFromOffline', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'personnelId', 'fullname', 'department', 'role', 'type',
+          'photoUrl', 'locationCode', 'locationName', 'latitude', 'longitude',
+          'accuracy', 'distanceMeters', 'deviceName', 'faceConfidence',
+          'clientTimestamp', 'status', 'syncedFromOffline', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && (!('personnelId' in data) || (data.personnelId is string && data.personnelId.size() <= 128))
+        && data.fullname is string && data.fullname.size() >= 1 && data.fullname.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 140
+        && data.role in ['super_admin', 'admin', 'employee', 'volunteer']
+        && data.type in ['checkin', 'checkout']
+        && data.photoUrl is string && data.photoUrl.size() >= 10 && data.photoUrl.size() <= 220000
+        && data.locationCode is string && data.locationCode.size() >= 1 && data.locationCode.size() <= 64
+        && data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 120
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000
+        && data.distanceMeters is number && data.distanceMeters >= 0 && data.distanceMeters <= 25000000
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120
+        && data.faceConfidence is number && data.faceConfidence >= 0 && data.faceConfidence <= 1
+        && data.clientTimestamp is string && data.clientTimestamp.size() >= 1 && data.clientTimestamp.size() <= 64
+        && data.status in ['on_time', 'late', 'checkout', 'out_of_range']
+        && data.syncedFromOffline is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVolunteerActivity(data) {
+      return data.keys().hasAll(['id', 'userId', 'fullname', 'title', 'detail', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'fullname', 'title', 'detail', 'locationCode', 'latitude', 'longitude', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.fullname is string && data.fullname.size() >= 1 && data.fullname.size() <= 120
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 2000
+        && (!('locationCode' in data) || (data.locationCode is string && data.locationCode.size() <= 64))
+        && (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
+        && (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
+        && data.photoUrl is string && data.photoUrl.size() <= 220000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'userId', 'actorName', 'action', 'tableName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'actorName', 'action', 'tableName', 'targetId', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+        && data.tableName is string && data.tableName.size() >= 1 && data.tableName.size() <= 64
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128))
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBackupSnapshot(data) {
+      return data.keys().hasAll(['id', 'createdBy', 'creatorName', 'versionTag', 'cadence', 'recordCount', 'snapshotData', 'createdAt'])
+        && data.keys().hasOnly(['id', 'createdBy', 'creatorName', 'versionTag', 'cadence', 'note', 'recordCount', 'snapshotData', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.createdBy)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 120
+        && data.versionTag is string && data.versionTag.size() >= 1 && data.versionTag.size() <= 40
+        && data.cadence in ['realtime', 'daily', 'weekly', 'monthly', 'manual']
+        && (!('note' in data) || (data.note is string && data.note.size() <= 240))
+        && data.recordCount is number && data.recordCount >= 0
+        && data.snapshotData is string && data.snapshotData.size() <= 750000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Users (PII-Isolated: Owner or Admin only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || incoming().role in ['employee', 'volunteer']
+          || (
+            'personnelId' in incoming()
+            && isValidId(incoming().personnelId)
+            && exists(/databases/$(database)/documents/personnel/$(incoming().personnelId))
+            && get(/databases/$(database)/documents/personnel/$(incoming().personnelId)).data.linkedEmail == request.auth.token.email
+            && get(/databases/$(database)/documents/personnel/$(incoming().personnelId)).data.role == incoming().role
+          )
+        );
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullname', 'username', 'department', 'phone', 'personnelId', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // 2. Personnel (Contains Phone/Email PII: Admin or linked owner only)
+    match /personnel/{personnelId} {
+      allow get: if isValidId(personnelId) && (
+        isAdmin() ||
+        (isSignedIn() && (existing().linkedUid == request.auth.uid || existing().linkedEmail == request.auth.token.email))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.linkedUid == request.auth.uid ||
+        resource.data.linkedEmail == request.auth.token.email
+      );
+      allow create: if isValidId(personnelId)
+        && isAdmin()
+        && isValidPersonnelRecord(incoming())
+        && incoming().id == personnelId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(personnelId)
+        && isAdmin()
+        && isValidPersonnelRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(personnelId) && isAdmin();
+    }
+
+    // 3. Public Non-PII Directory (Readable by verified signed-in users)
+    match /directory_public/{personnelId} {
+      allow get: if isValidId(personnelId) && isSignedIn();
+      allow list: if isSignedIn() && (isAdmin() || resource.data.status in ['active', 'inactive']);
+      allow create: if isValidId(personnelId)
+        && isAdmin()
+        && isValidDirectoryPublic(incoming())
+        && incoming().id == personnelId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(personnelId)
+        && isAdmin()
+        && isValidDirectoryPublic(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(personnelId) && isAdmin();
+    }
+
+    // 4. Geofences (Official GPS Checkpoints)
+    match /geofences/{geofenceId} {
+      allow get: if isValidId(geofenceId) && isSignedIn();
+      allow list: if isSignedIn() && (isAdmin() || resource.data.isActive in [true, false]);
+      allow create: if isValidId(geofenceId)
+        && isAdmin()
+        && isValidGeofencePoint(incoming())
+        && incoming().code == geofenceId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(geofenceId)
+        && isAdmin()
+        && isValidGeofencePoint(incoming())
+        && incoming().code == existing().code
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(geofenceId) && isSuperAdmin();
+    }
+
+    // 5. Attendance Records (Owner or Admin only; Strict list filter enforcement)
+    match /attendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isValidId(attendanceId)
+        && isSignedIn()
+        && isValidAttendanceRecord(incoming())
+        && incoming().id == attendanceId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(attendanceId)
+        && isAdmin()
+        && isValidAttendanceRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(attendanceId) && isAdmin();
+    }
+
+    // 6. Volunteer Activities (Owner or Admin only)
+    match /volunteer_activities/{activityId} {
+      allow get: if isValidId(activityId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create: if isValidId(activityId)
+        && isSignedIn()
+        && isValidVolunteerActivity(incoming())
+        && incoming().id == activityId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(activityId)
+        && isSignedIn()
+        && isValidVolunteerActivity(incoming())
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'detail', 'locationCode', 'latitude', 'longitude', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(activityId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    }
+
+    // 7. Audit Logs (Append-Only Immutable; Admin read only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isValidId(logId)
+        && isSignedIn()
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 8. Backups (Super Admin Only)
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && isSuperAdmin();
+      allow list: if isSignedIn() && isSuperAdmin();
+      allow create: if isValidId(backupId)
+        && isSuperAdmin()
+        && isValidBackupSnapshot(incoming())
+        && incoming().id == backupId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(backupId) && isSuperAdmin();
+    }
+
+    // 9. Connection Test Document (Startup connectivity check)
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
